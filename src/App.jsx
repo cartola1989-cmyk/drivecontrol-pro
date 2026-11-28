@@ -92,6 +92,17 @@ export default function App() {
     setTimeout(() => setToast(''), 3500);
   };
 
+  // Carrega script de geração de PDF (html2pdf) dinamicamente
+  useEffect(() => {
+    if (!document.getElementById('html2pdf-script')) {
+      const script = document.createElement('script');
+      script.id = 'html2pdf-script';
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+      script.async = true;
+      document.body.appendChild(script);
+    }
+  }, []);
+
   // Inicializa sessão anônima no Firebase e restaura login salvo
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
@@ -367,65 +378,66 @@ export default function App() {
     };
   }, [transactions, maintenances, reportMonth]);
 
-  // Função Robusta para Baixar PDF (Compatível com iPhone, Android e PC)
+  // Função Profissional para Gerar e Baixar PDF Real (Funciona no iPhone, Android e PC)
   const handleGeneratePDF = () => {
-    try {
-      // Cria um container isolado para impressão garantida em qualquer dispositivo (mesmo PWA no iOS)
-      const reportElement = document.getElementById('report-printable-card');
-      if (!reportElement) {
-        window.print();
-        return;
-      }
+    const element = document.getElementById('report-printable-card');
+    if (!element) {
+      notify("Erro ao gerar relatório.");
+      return;
+    }
 
-      const printWindow = window.open('', '_blank', 'height=700,width=900');
-      if (!printWindow) {
-        window.print();
-        return;
-      }
+    const opt = {
+      margin:       10,
+      filename:     `Relatorio_Financeiro_${currentUser.nickname}_${reportMonth}.pdf`,
+      image:        { type: 'jpeg', quality: 0.98 },
+      html2canvas:  { scale: 2, useCORS: true },
+      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
 
-      printWindow.document.write(`
-        <!DOCTYPE html>
-        <html lang="pt-BR">
-          <head>
-            <meta charset="utf-8" />
-            <title>Relatório Financeiro - ${currentUser.name} (${reportMonth})</title>
-            <style>
-              body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #ffffff; color: #111111; padding: 30px; margin: 0; }
-              .header { border-bottom: 2px solid #222; padding-bottom: 15px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; }
-              h1 { font-size: 20px; font-weight: 900; margin: 0; color: #111; }
-              p { margin: 4px 0; font-size: 13px; color: #555; }
-              .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
-              .card { border: 1px solid #ddd; padding: 14px; border-radius: 8px; background: #f9f9f9; }
-              .card-title { font-size: 11px; text-transform: uppercase; color: #666; font-weight: bold; margin-bottom: 6px; }
-              .card-value { font-size: 16px; font-weight: 900; }
-              .text-green { color: #108538; }
-              .text-red { color: #c5221f; }
-              .total-box { background: #f0f0f0; border: 1px solid #ccc; padding: 14px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; font-weight: bold; margin-bottom: 25px; }
-              .section-title { font-size: 13px; font-weight: 900; text-transform: uppercase; margin-bottom: 10px; color: #222; border-left: 3px solid #108538; padding-left: 8px; }
-              .tax-card { border: 1px solid #e0c200; background: #fffcf0; padding: 16px; border-radius: 8px; margin-top: 25px; }
-            </style>
-          </head>
-          <body>
-            ${reportElement.innerHTML}
-            <script>
-              window.onload = function() {
-                setTimeout(function() {
-                  window.print();
-                  window.close();
-                }, 400);
-              };
-            </script>
-          </body>
-        </html>
-      `);
-      printWindow.document.close();
-    } catch (e) {
+    if (window.html2pdf) {
+      window.html2pdf().from(element).set(opt).save().then(() => {
+        notify("PDF baixado com sucesso!");
+      }).catch(() => {
+        window.print();
+      });
+    } else {
       window.print();
     }
   };
 
-  // Função para Compartilhar Relatório em PDF Real / WhatsApp
+  // Função para Compartilhar o PDF Real no WhatsApp
   const handleShareReportWhatsApp = async () => {
+    const element = document.getElementById('report-printable-card');
+    if (!element) return;
+
+    const opt = {
+      margin:       10,
+      filename:     `Relatorio_${reportMonth}.pdf`,
+      image:        { type: 'jpeg', quality: 0.98 },
+      html2canvas:  { scale: 2, useCORS: true },
+      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+
+    if (window.html2pdf) {
+      try {
+        const pdfWorker = window.html2pdf().from(element).set(opt);
+        const pdfBlob = await pdfWorker.output('blob');
+        const file = new File([pdfBlob], `Relatorio_Financeiro_${reportMonth}.pdf`, { type: 'application/pdf' });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `Relatório Financeiro ${reportMonth}`,
+            text: `Segue o relatório financeiro de ${reportMonth} gerado pelo DriveControl Pro.`
+          });
+          return;
+        }
+      } catch (err) {
+        // Se o navegador não suportar compartilhamento de arquivo direto, prossegue para o WhatsApp com resumo
+      }
+    }
+
+    // Fallback amigável caso o dispositivo não suporte arquivo direto no Web Share API
     const reportText = `*📊 RELATÓRIO FINANCEIRO — DRIVECONTROL PRO*\n\n` +
       `👤 *Motorista:* ${currentUser.name}\n` +
       `📅 *Mês:* ${reportMonth.split('-').reverse().join('/')}\n\n` +
@@ -441,21 +453,7 @@ export default function App() {
       `💰 *Saldo Líquido:* R$ ${reportData.netProfit.toFixed(2)}\n\n` +
       `🏛️ *Carnê-Leão (Imposto):*\n` +
       `• Base de Cálculo (60%): R$ ${reportData.taxableBase.toFixed(2)}\n` +
-      `• Imposto Estimado: R$ ${reportData.estimatedTax.toFixed(2)}\n\n` +
-      `Gerado via DriveControl Pro 🚗`;
-
-    // Se o dispositivo suportar compartilhamento de arquivos/texto nativo, aciona o menu do sistema
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `Relatório ${reportMonth} - ${currentUser.name}`,
-          text: reportText,
-        });
-        return;
-      } catch (err) {
-        // Se o usuário cancelar ou houver restrição, abre o WhatsApp web diretamente
-      }
-    }
+      `• Imposto Estimado: R$ ${reportData.estimatedTax.toFixed(2)}`;
 
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(reportText)}`;
     window.open(url, '_blank');
@@ -1051,7 +1049,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ABA 4: RELATÓRIO MENSAL E CARNÊ-LEÃO (LAYOUT EXECUTIVO CLEAN) */}
+        {/* ABA 4: RELATÓRIO MENSAL E CARNÊ-LEÃO */}
         {activeTab === 'relatorios' && (
           <div className="space-y-5">
             <div className="bg-neutral-900 border border-gray-800 rounded-3xl p-6 space-y-6 shadow-2xl">
@@ -1084,12 +1082,12 @@ export default function App() {
                     onClick={handleShareReportWhatsApp}
                     className="bg-[#25D366] hover:bg-[#1ebe5d] text-black font-black px-4 py-2.5 rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer shadow-lg shadow-[#25D366]/20"
                   >
-                    <MessageCircle size={15} /> Enviar no WhatsApp
+                    <MessageCircle size={15} /> Enviar PDF no WhatsApp
                   </button>
                 </div>
               </div>
 
-              {/* CARD DE VISUALIZAÇÃO EXECUTIVO (COM ID PARA IMPRESSÃO) */}
+              {/* CARD DE VISUALIZAÇÃO EXECUTIVO (COM ID PARA GERAÇÃO DO PDF) */}
               <div id="report-printable-card" className="bg-black border border-gray-800 rounded-2xl p-6 space-y-6 shadow-inner text-white">
                 {/* Cabeçalho do Relatório */}
                 <div className="border-b border-gray-800 pb-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
