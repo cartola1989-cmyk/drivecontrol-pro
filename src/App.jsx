@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   Car, Wrench, Calendar, TrendingUp, TrendingDown,
   Eye, EyeOff, LogOut, Share2, Copy, Check,
-  Smartphone, Trash2
+  Smartphone, Trash2, FileText, ExternalLink, Download
 } from 'lucide-react';
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'firebase/auth';
@@ -65,6 +65,7 @@ export default function App() {
   // Estados do Painel
   const [activeTab, setActiveTab] = useState('dashboard');
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [reportMonth, setReportMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [showShareModal, setShowShareModal] = useState(false);
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState('');
@@ -91,7 +92,7 @@ export default function App() {
     setTimeout(() => setToast(''), 3500);
   };
 
-  // Inicializa sessão anônima no Firebase e restaura login salvo no aparelho
+  // Inicializa sessão anônima no Firebase e restaura login salvo
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       if (user) {
@@ -272,11 +273,9 @@ export default function App() {
     notify(`Manutenção parcelada em ${count}x de R$ ${installmentValue.toFixed(2)}!`);
   };
 
-  // Cálculo de parcelas ativas no mês selecionado
-  const selectedMonth = selectedDate.slice(0, 7);
-
-  const activeMonthMaintenances = useMemo(() => {
-    const [selY, selM] = selectedMonth.split('-').map(Number);
+  // Cálculo de parcelas ativas para um mês específico
+  const getActiveMaintenancesForMonth = (targetMonth) => {
+    const [selY, selM] = targetMonth.split('-').map(Number);
     const selIndex = selY * 12 + (selM - 1);
 
     return maintenances
@@ -293,31 +292,22 @@ export default function App() {
         return null;
       })
       .filter(Boolean);
-  }, [maintenances, selectedMonth]);
+  };
 
-  // Totais Diários e Mensais
+  const selectedMonth = selectedDate.slice(0, 7);
+  const activeMonthMaintenances = useMemo(() => getActiveMaintenancesForMonth(selectedMonth), [maintenances, selectedMonth]);
+
+  // Totais Diários e Mensais (aba principal)
   const summary = useMemo(() => {
     const dayItems = transactions.filter((t) => t.date === selectedDate);
     const monthItems = transactions.filter((t) => t.date.startsWith(selectedMonth));
 
-    const dayIncome = dayItems
-      .filter((t) => t.type === 'income')
-      .reduce((acc, t) => acc + t.amount, 0);
-    const dayExpense = dayItems
-      .filter((t) => t.type === 'expense')
-      .reduce((acc, t) => acc + t.amount, 0);
+    const dayIncome = dayItems.filter((t) => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+    const dayExpense = dayItems.filter((t) => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
 
-    const monthIncome = monthItems
-      .filter((t) => t.type === 'income')
-      .reduce((acc, t) => acc + t.amount, 0);
-    const monthOperationalExpense = monthItems
-      .filter((t) => t.type === 'expense')
-      .reduce((acc, t) => acc + t.amount, 0);
-    const monthMaintExpense = activeMonthMaintenances.reduce(
-      (acc, m) => acc + m.installmentValue,
-      0
-    );
-
+    const monthIncome = monthItems.filter((t) => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+    const monthOperationalExpense = monthItems.filter((t) => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+    const monthMaintExpense = activeMonthMaintenances.reduce((acc, m) => acc + m.installmentValue, 0);
     const monthTotalExpense = monthOperationalExpense + monthMaintExpense;
 
     return {
@@ -332,9 +322,62 @@ export default function App() {
     };
   }, [transactions, selectedDate, selectedMonth, activeMonthMaintenances]);
 
-  // Compartilhamento
+  // Dados consolidados para o Relatório Mensal selecionado
+  const reportData = useMemo(() => {
+    const monthItems = transactions.filter((t) => t.date.startsWith(reportMonth));
+    const maintList = getActiveMaintenancesForMonth(reportMonth);
+
+    const uberIncome = monthItems.filter((t) => t.type === 'income' && t.platform === 'Uber').reduce((acc, t) => acc + t.amount, 0);
+    const app99Income = monthItems.filter((t) => t.type === 'income' && t.platform === '99').reduce((acc, t) => acc + t.amount, 0);
+    const partIncome = monthItems.filter((t) => t.type === 'income' && t.platform === 'Particular').reduce((acc, t) => acc + t.amount, 0);
+    const totalIncome = uberIncome + app99Income + partIncome;
+
+    const operationalExpense = monthItems.filter((t) => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+    const maintExpense = maintList.reduce((acc, m) => acc + m.installmentValue, 0);
+    const totalExpense = operationalExpense + maintExpense;
+    const netProfit = totalIncome - totalExpense;
+
+    // Cálculo do Carnê-Leão (60% da receita bruta de transporte como base tributável)
+    const taxableBase = totalIncome * 0.60;
+    
+    // Tabela progressiva do IRPF simplificada (faixas aproximadas)
+    let estimatedTax = 0;
+    if (taxableBase > 4664.68) {
+      estimatedTax = taxableBase * 0.275 - 869.36;
+    } else if (taxableBase > 3751.05) {
+      estimatedTax = taxableBase * 0.225 - 636.16;
+    } else if (taxableBase > 2826.65) {
+      estimatedTax = taxableBase * 0.15 - 354.80;
+    } else if (taxableBase > 2259.20) {
+      estimatedTax = taxableBase * 0.075 - 142.80;
+    } else {
+      estimatedTax = 0; // Isento
+    }
+    if (estimatedTax < 10) estimatedTax = 0; // Imposto inferior a R$ 10 não gera DARF
+
+    return {
+      uberIncome,
+      app99Income,
+      partIncome,
+      totalIncome,
+      operationalExpense,
+      maintExpense,
+      totalExpense,
+      netProfit,
+      taxableBase,
+      estimatedTax: Number(estimatedTax.toFixed(2)),
+      itemsCount: monthItems.length + maintList.length
+    };
+  }, [transactions, maintenances, reportMonth]);
+
+  // Função para Gerar PDF (Impressão / Salvar Arquivo do Celular)
+  const handleGeneratePDF = () => {
+    window.print();
+  };
+
+  // Compartilhamento do App
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
-  const shareText = `*🚗 DRIVECONTROL PRO — Controle Financeiro para Motoristas*\n\nControle seus ganhos da Uber, 99 e corridas particulares, gastos com energia/gasolina e parcelas automáticas de manutenção.\n\nAcesse e instale grátis:\n${appUrl}`;
+  const shareText = `*🚗 DRIVECONTROL PRO — Controle Financeiro para Motoristas*\n\nControle seus ganhos da Uber, 99 e corridas particulares, gastos e cálculo de Carnê-Leão.\n\nAcesse e instale grátis:\n${appUrl}`;
 
   const handleCopyInvite = () => {
     navigator.clipboard.writeText(shareText);
@@ -495,7 +538,7 @@ export default function App() {
       )}
 
       {/* Cabeçalho */}
-      <header className="bg-black border-b border-[#00FF66]/30 px-4 py-3.5 sticky top-0 z-30">
+      <header className="bg-black border-b border-[#00FF66]/30 px-4 py-3.5 sticky top-0 z-30 print:hidden">
         <div className="max-w-4xl mx-auto flex flex-wrap justify-between items-center gap-3">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-[#00FF66]/10 border border-[#00FF66]/40">
@@ -530,7 +573,7 @@ export default function App() {
 
       <main className="max-w-4xl mx-auto p-4 space-y-5">
         {/* Seletor de Data (Agenda) */}
-        <div className="bg-neutral-900 border border-gray-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-neutral-900 border border-gray-800 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
           <div className="flex items-center gap-2.5">
             <Calendar className="text-[#00FF66]" size={20} />
             <div>
@@ -547,7 +590,7 @@ export default function App() {
         </div>
 
         {/* Quadro Consolidado Superior: Diário e Mensal */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:hidden">
           {/* Resumo do Dia */}
           <div className="bg-neutral-900 border border-gray-800 rounded-2xl p-4 space-y-3">
             <div className="flex justify-between items-center">
@@ -614,14 +657,14 @@ export default function App() {
         </div>
 
         {/* Abas de Navegação */}
-        <div className="grid grid-cols-3 gap-2 bg-neutral-900 p-1.5 rounded-2xl border border-gray-800">
+        <div className="grid grid-cols-4 gap-2 bg-neutral-900 p-1.5 rounded-2xl border border-gray-800 print:hidden">
           <button
             onClick={() => setActiveTab('dashboard')}
             className={`py-2.5 rounded-xl text-xs font-bold transition ${
               activeTab === 'dashboard' ? 'bg-[#00FF66] text-black' : 'text-gray-400 hover:text-white'
             }`}
           >
-            Extrato do Dia
+            Extrato
           </button>
           <button
             onClick={() => setActiveTab('lancamentos')}
@@ -629,7 +672,7 @@ export default function App() {
               activeTab === 'lancamentos' ? 'bg-[#00FF66] text-black' : 'text-gray-400 hover:text-white'
             }`}
           >
-            + Corridas / Gastos
+            + Lançar
           </button>
           <button
             onClick={() => setActiveTab('manutencao')}
@@ -637,7 +680,15 @@ export default function App() {
               activeTab === 'manutencao' ? 'bg-[#00FF66] text-black' : 'text-gray-400 hover:text-white'
             }`}
           >
-            Manutenção Parc.
+            Manutenção
+          </button>
+          <button
+            onClick={() => setActiveTab('relatorios')}
+            className={`py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1 ${
+              activeTab === 'relatorios' ? 'bg-[#00FF66] text-black' : 'text-[#00FF66] hover:bg-[#00FF66]/10'
+            }`}
+          >
+            <FileText size={14} /> Relatório PDF
           </button>
         </div>
 
@@ -651,7 +702,7 @@ export default function App() {
 
             {summary.dayItems.length === 0 ? (
               <p className="text-xs text-gray-500 text-center py-8">
-                Nenhum ganho ou gasto lançado para esta data. Clique em "+ Corridas / Gastos" para registrar.
+                Nenhum ganho ou gasto lançado para esta data. Clique em "+ Lançar" para registrar.
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -799,7 +850,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ABA 3: MANUTENÇÃO PARCELADA AUTOMÁTICA */}
+        {/* ABA 3: MANUTENÇÃO PARCELADA */}
         {activeTab === 'manutencao' && (
           <div className="space-y-5">
             <div className="bg-neutral-900 border border-gray-800 rounded-2xl p-5">
@@ -913,11 +964,132 @@ export default function App() {
             </div>
           </div>
         )}
+
+        {/* ABA 4: RELATÓRIO MENSAL E CARNÊ-LEÃO (PDF) */}
+        {activeTab === 'relatorios' && (
+          <div className="space-y-5">
+            <div className="bg-neutral-900 border border-[#00FF66]/40 rounded-2xl p-5 space-y-4 print:border-none print:bg-white print:text-black">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
+                <div>
+                  <h3 className="text-base font-black text-white flex items-center gap-2">
+                    <FileText className="text-[#00FF66]" size={20} /> Relatório Financeiro e Carnê-Leão
+                  </h3>
+                  <p className="text-xs text-gray-400 mt-1">
+                    Selecione o mês desejado para calcular os ganhos, despesas e o imposto mensal.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="month"
+                    value={reportMonth}
+                    onChange={(e) => setReportMonth(e.target.value)}
+                    className="bg-black border border-[#00FF66]/50 rounded-xl px-3 py-2 text-sm text-white focus:border-[#00FF66] outline-none"
+                  />
+                  <button
+                    onClick={handleGeneratePDF}
+                    className="bg-[#00FF66] hover:bg-[#00d957] text-black font-black px-4 py-2.5 rounded-xl text-xs flex items-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Download size={15} /> Baixar PDF / Imprimir
+                  </button>
+                </div>
+              </div>
+
+              {/* CONTEÚDO DO RELATÓRIO PARA IMPRESSÃO EM PDF */}
+              <div className="bg-black/80 border border-gray-800 rounded-xl p-5 space-y-5 print:bg-white print:border-gray-300 print:text-black">
+                <div className="border-b border-gray-800 pb-4 flex justify-between items-start print:border-black">
+                  <div>
+                    <h2 className="text-lg font-black text-white print:text-black">DRIVECONTROL PRO — RELATÓRIO MENSAL</h2>
+                    <p className="text-xs text-gray-400 print:text-gray-700">Motorista: <strong className="text-white print:text-black">{currentUser.name}</strong> (@{currentUser.nickname})</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs text-[#00FF66] font-bold print:text-black">Mês de Referência</p>
+                    <p className="text-sm font-black text-white print:text-black">{reportMonth.split('-').reverse().join('/')}</p>
+                  </div>
+                </div>
+
+                {/* Bloco 1: Detalhamento de Ganhos */}
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#00FF66] print:text-black">1. Detalhamento de Ganhos Brutos</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="bg-neutral-900 border border-gray-800 p-3 rounded-xl print:bg-gray-100 print:border-gray-300">
+                      <p className="text-[11px] text-gray-400 print:text-gray-600">Uber</p>
+                      <p className="text-sm font-black text-white print:text-black">R$ {reportData.uberIncome.toFixed(2)}</p>
+                    </div>
+                    <div className="bg-neutral-900 border border-gray-800 p-3 rounded-xl print:bg-gray-100 print:border-gray-300">
+                      <p className="text-[11px] text-gray-400 print:text-gray-600">99 App</p>
+                      <p className="text-sm font-black text-white print:text-black">R$ {reportData.app99Income.toFixed(2)}</p>
+                    </div>
+                    <div className="bg-neutral-900 border border-gray-800 p-3 rounded-xl print:bg-gray-100 print:border-gray-300">
+                      <p className="text-[11px] text-gray-400 print:text-gray-600">Particular</p>
+                      <p className="text-sm font-black text-white print:text-black">R$ {reportData.partIncome.toFixed(2)}</p>
+                    </div>
+                  </div>
+                  <div className="bg-black p-3 rounded-xl border border-gray-800 flex justify-between items-center print:bg-gray-200">
+                    <span className="text-xs font-bold text-gray-300 print:text-black">Faturamento Bruto Total:</span>
+                    <span className="text-sm font-black text-[#00FF66] print:text-black">R$ {reportData.totalIncome.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                {/* Bloco 2: Despesas e Saldo */}
+                <div className="space-y-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-red-400 print:text-black">2. Despesas e Saldo Líquido</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="bg-neutral-900 border border-gray-800 p-3 rounded-xl print:bg-gray-100 print:border-gray-300">
+                      <p className="text-[11px] text-gray-400 print:text-gray-600">Despesas Operacionais</p>
+                      <p className="text-sm font-black text-red-400">R$ {reportData.operationalExpense.toFixed(2)}</p>
+                    </div>
+                    <div className="bg-neutral-900 border border-gray-800 p-3 rounded-xl print:bg-gray-100 print:border-gray-300">
+                      <p className="text-[11px] text-gray-400 print:text-gray-600">Manutenções (Parcelas)</p>
+                      <p className="text-sm font-black text-red-400">R$ {reportData.maintExpense.toFixed(2)}</p>
+                    </div>
+                    <div className="bg-neutral-900 border border-gray-800 p-3 rounded-xl print:bg-gray-100 print:border-gray-300">
+                      <p className="text-[11px] text-gray-400 print:text-gray-600">Saldo Líquido do Mês</p>
+                      <p className={`text-sm font-black ${reportData.netProfit >= 0 ? 'text-[#00FF66] print:text-black' : 'text-red-500'}`}>
+                        R$ {reportData.netProfit.toFixed(2)}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bloco 3: Carnê-Leão / Imposto */}
+                <div className="bg-neutral-900 border border-yellow-500/30 rounded-xl p-4 space-y-3 print:bg-gray-50 print:border-black">
+                  <div className="flex justify-between items-center">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-yellow-400 print:text-black">
+                      3. Apuração de Imposto (Carnê-Leão)
+                    </h4>
+                    <span className="text-[10px] bg-yellow-500/10 text-yellow-400 px-2 py-0.5 rounded border border-yellow-500/30 print:hidden">
+                      Regra 60% Tributável / 40% Isento
+                    </span>
+                  </div>
+
+                  <div className="text-xs text-gray-300 space-y-1 print:text-black">
+                    <p>• Base de Cálculo Tributável (60% da receita de transporte): <strong>R$ {reportData.taxableBase.toFixed(2)}</strong></p>
+                    <p>• Imposto Estimado a Recolher (Carnê-Leão): <strong className="text-[#00FF66] print:text-black">R$ {reportData.estimatedTax.toFixed(2)}</strong></p>
+                  </div>
+
+                  <div className="border-t border-gray-800 pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:border-gray-300">
+                    <p className="text-[11px] text-gray-400 print:text-gray-600">
+                      Para evitar multas e juros da Receita Federal, registre sua base mensal e emita o DARF no portal oficial.
+                    </p>
+                    <a
+                      href="https://www.gov.br/pt-br/servicos/apurar-carne-leao"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 bg-yellow-500 hover:bg-yellow-600 text-black font-black px-3.5 py-2 rounded-xl text-xs transition print:hidden"
+                    >
+                      Acessar Portal Carnê-Leão (Gov.br) <ExternalLink size={13} />
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
 
-      {/* Modal de Compartilhamento e Instalação Android/iOS */}
+      {/* Modal de Compartilhamento e Instalação */}
       {showShareModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 print:hidden">
           <div className="bg-neutral-900 border border-[#00FF66]/40 rounded-2xl max-w-md w-full p-5 space-y-4">
             <div className="flex justify-between items-center">
               <h3 className="text-base font-black text-white flex items-center gap-2">
@@ -950,16 +1122,6 @@ export default function App() {
                 {copied ? <Check size={15} className="text-[#00FF66]" /> : <Copy size={15} />}
                 {copied ? 'Convite Copiado!' : 'Copiar Convite'}
               </button>
-            </div>
-
-            <div className="border-t border-gray-800 pt-3 space-y-2 text-xs text-gray-400">
-              <p className="font-bold text-white">Como instalar na tela inicial (Android e iOS):</p>
-              <p>
-                <strong className="text-[#00FF66]">• Android (Chrome):</strong> Toque nos 3 pontinhos no canto superior direito e escolha <em>"Adicionar à tela inicial"</em>.
-              </p>
-              <p>
-                <strong className="text-[#00FF66]">• iPhone / iOS (Safari):</strong> Toque no ícone de <em>Compartilhar</em> (quadrado com seta para cima) e selecione <em>"Adicionar à Tela de Início"</em>.
-              </p>
             </div>
           </div>
         </div>
