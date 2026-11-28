@@ -378,21 +378,7 @@ export default function App() {
     };
   }, [transactions, maintenances, reportMonth]);
 
-  // Configuração refinada para enquadramento perfeito (sem cortes na direita e sem página em branco)
-  const getPdfOptions = (filename) => ({
-    margin:       [5, 5, 5, 5],
-    filename:     filename,
-    image:        { type: 'jpeg', quality: 0.98 },
-    html2canvas:  { 
-      scale: 1.2,          // Ajusta a proporção para caber perfeitamente na largura da folha A4
-      useCORS: true, 
-      letterRendering: true,
-      windowWidth: 700     // Força a largura de leitura para enquadrar todo o conteúdo sem cortar a direita
-    },
-    jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
-  });
-
-  // Função Profissional para Gerar e Baixar PDF Real (Ajustada para Mobile e PC)
+  // Função Robusta e Universal para Gerar e Baixar PDF (Computador e Celular)
   const handleGeneratePDF = () => {
     const element = document.getElementById('report-printable-card');
     if (!element) {
@@ -400,8 +386,21 @@ export default function App() {
       return;
     }
 
+    const opt = {
+      margin:       [5, 5, 5, 5],
+      filename:     `Relatorio_Financeiro_${currentUser.nickname}_${reportMonth}.pdf`,
+      image:        { type: 'jpeg', quality: 0.98 },
+      html2canvas:  { 
+        scale: 2, 
+        useCORS: true, 
+        letterRendering: true,
+        // Removemos o forçamento fixo de windowWidth para que o card se adapte perfeitamente tanto ao PC quanto ao iPhone
+      },
+      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+
     if (window.html2pdf) {
-      window.html2pdf().from(element).set(getPdfOptions(`Relatorio_Financeiro_${currentUser.nickname}_${reportMonth}.pdf`)).save().then(() => {
+      window.html2pdf().from(element).set(opt).save().then(() => {
         notify("PDF baixado com sucesso!");
       }).catch(() => {
         window.print();
@@ -416,10 +415,18 @@ export default function App() {
     const element = document.getElementById('report-printable-card');
     if (!element) return;
 
+    const opt = {
+      margin:       [5, 5, 5, 5],
+      filename:     `Relatorio_Financeiro_${reportMonth}.pdf`,
+      image:        { type: 'jpeg', quality: 0.98 },
+      html2canvas:  { scale: 2, useCORS: true },
+      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    };
+
     if (window.html2pdf) {
       try {
         notify("Gerando PDF para envio...");
-        const pdfWorker = window.html2pdf().from(element).set(getPdfOptions(`Relatorio_Financeiro_${reportMonth}.pdf`));
+        const pdfWorker = window.html2pdf().from(element).set(opt);
         const pdfBlob = await pdfWorker.output('blob');
         const file = new File([pdfBlob], `Relatorio_Financeiro_${reportMonth}.pdf`, { type: 'application/pdf' });
 
@@ -432,11 +439,10 @@ export default function App() {
           return;
         }
       } catch (err) {
-        // Se o navegador móvel cancelar o compartilhamento de arquivo direto, faz fallback para o texto formatado
+        // Fallback para texto caso o navegador bloqueie o envio do arquivo direto
       }
     }
 
-    // Fallback caso o navegador bloqueie o envio direto do arquivo
     const reportText = `*📊 RELATÓRIO FINANCEIRO — DRIVECONTROL PRO*\n\n` +
       `👤 *Motorista:* ${currentUser.name}\n` +
       `📅 *Mês:* ${reportMonth.split('-').reverse().join('/')}\n\n` +
@@ -1087,7 +1093,7 @@ export default function App() {
               </div>
 
               {/* CARD DE VISUALIZAÇÃO EXECUTIVO (COM ID PARA GERAÇÃO DO PDF) */}
-              <div id="report-printable-card" className="bg-black border border-gray-800 rounded-2xl p-6 space-y-6 shadow-inner text-white">
+              <div id="report-printable-card" className="bg-black border border-gray-800 rounded-2xl p-6 space-y-6 shadow-inner text-white max-w-2xl mx-auto w-full">
                 {/* Cabeçalho do Relatório */}
                 <div className="border-b border-gray-800 pb-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                   <div className="flex items-center gap-3">
@@ -1190,21 +1196,9 @@ export default function App() {
                       href="https://www.gov.br/pt-br/servicos/apurar-carne-leao"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-neutral-800 hover:bg-neutral-700 text-white font-black px-4 py-2.5 rounded-xl text-xs transition border border-gray-700"
-                    >
-                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2">
-                    <p className="text-[11px] text-gray-400">
-                      Recolha mensalmente via DARF para evitar multas da Receita Federal.
-                    </p>
-                    <a
-                      href="https://www.gov.br/pt-br/servicos/apurar-carne-leao"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-white hover:bg-gray-200 text-black font-black px-4 py-2.5 rounded-xl text-xs transition border border-gray-700 cursor-pointer print:text-blue-600 print:underline"
+                      className="inline-flex items-center gap-1.5 bg-neutral-800 hover:bg-neutral-700 text-white font-black px-4 py-2.5 rounded-xl text-xs transition border border-gray-700 cursor-pointer print:text-blue-600 print:underline"
                     >
                       Acessar Portal Carnê-Leão (Gov.br) <ExternalLink size={13} />
-                    </a>
-                  </div>
                     </a>
                   </div>
                 </div>
