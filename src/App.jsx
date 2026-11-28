@@ -1192,7 +1192,19 @@ export default function App() {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 bg-neutral-800 hover:bg-neutral-700 text-white font-black px-4 py-2.5 rounded-xl text-xs transition border border-gray-700"
                     >
+                      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2">
+                    <p className="text-[11px] text-gray-400">
+                      Recolha mensalmente via DARF para evitar multas da Receita Federal.
+                    </p>
+                    <a
+                      href="https://www.gov.br/pt-br/servicos/apurar-carne-leao"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 bg-white hover:bg-gray-200 text-black font-black px-4 py-2.5 rounded-xl text-xs transition border border-gray-700 cursor-pointer print:text-blue-600 print:underline"
+                    >
                       Acessar Portal Carnê-Leão (Gov.br) <ExternalLink size={13} />
+                    </a>
+                  </div>
                     </a>
                   </div>
                 </div>
