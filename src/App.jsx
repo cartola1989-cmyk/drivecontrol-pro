@@ -370,13 +370,22 @@ export default function App() {
     };
   }, [transactions, maintenances, reportMonth]);
 
-  // Função para Gerar Relatório e Salvar em PDF / Arquivos
+ // Função para Gerar Relatório e Salvar em PDF (Compatível com Celular)
   const handleGeneratePDF = () => {
     try {
+      // Tenta abrir a impressão direta
       window.print();
     } catch (e) {
-      // Fallback amigável caso o navegador bloqueie o comando direto
-      window.alert("Para salvar o PDF no celular: Toque no menu do navegador (3 pontinhos ou Compartilhar) e escolha 'Imprimir' ou 'Salvar como PDF'.");
+      // Se bloqueado, abre o menu de compartilhamento nativo do celular (se suportado)
+      if (navigator.share) {
+        navigator.share({
+          title: 'Relatório Financeiro - DriveControl Pro',
+          text: `Relatório do mês ${reportMonth} - Faturamento: R$ ${reportData.totalIncome.toFixed(2)} | Lucro: R$ ${reportData.netProfit.toFixed(2)}`,
+          url: window.location.href,
+        }).catch(() => {});
+      } else {
+        window.alert("Para salvar o PDF: Toque nos 3 pontinhos do navegador e escolha 'Compartilhar' ou 'Imprimir'.");
+      }
     }
   };
 
