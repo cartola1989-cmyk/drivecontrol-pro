@@ -370,12 +370,13 @@ export default function App() {
     };
   }, [transactions, maintenances, reportMonth]);
 
-  // Função para Gerar PDF (Otimizada para Celular e Computador)
+  // Função para Gerar Relatório e Salvar em PDF / Arquivos
   const handleGeneratePDF = () => {
     try {
       window.print();
-    } catch (err) {
-      notify("Não foi possível abrir a impressão automática. Tente usar o menu do navegador.");
+    } catch (e) {
+      // Fallback amigável caso o navegador bloqueie o comando direto
+      window.alert("Para salvar o PDF no celular: Toque no menu do navegador (3 pontinhos ou Compartilhar) e escolha 'Imprimir' ou 'Salvar como PDF'.");
     }
   };
 
