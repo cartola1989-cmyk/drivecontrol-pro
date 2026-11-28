@@ -378,7 +378,7 @@ export default function App() {
     };
   }, [transactions, maintenances, reportMonth]);
 
-  // Função Otimizada para Garantir PDF Perfeito no iPhone e no PC
+ // Função para Gerar e Baixar PDF Real (Mantém o PC intacto e otimiza o iPhone)
   const handleGeneratePDF = () => {
     const element = document.getElementById('report-printable-card');
     if (!element) {
@@ -393,8 +393,7 @@ export default function App() {
       html2canvas:  { 
         scale: 2, 
         useCORS: true, 
-        letterRendering: true,
-        windowWidth: 794 // Força a largura padrão exata de uma folha A4 digital, unificando o layout igual ao PC
+        letterRendering: true
       },
       jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
     };
@@ -410,7 +409,7 @@ export default function App() {
     }
   };
 
-  // Função para Compartilhar o PDF Real no WhatsApp (Ajustada para Mobile)
+  // Função para Compartilhar o PDF no WhatsApp com o Link Clicável na Mensagem
   const handleShareReportWhatsApp = async () => {
     const element = document.getElementById('report-printable-card');
     if (!element) return;
@@ -419,13 +418,11 @@ export default function App() {
       margin:       [10, 10, 10, 10],
       filename:     `Relatorio_Financeiro_${reportMonth}.pdf`,
       image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { 
-        scale: 2, 
-        useCORS: true,
-        windowWidth: 794
-      },
+      html2canvas:  { scale: 2, useCORS: true },
       jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
     };
+
+    const portalUrl = "https://www.gov.br/pt-br/servicos/apurar-carne-leao";
 
     if (window.html2pdf) {
       try {
@@ -438,12 +435,12 @@ export default function App() {
           await navigator.share({
             files: [file],
             title: `Relatório Financeiro ${reportMonth}`,
-            text: `Segue o relatório financeiro de ${reportMonth} do DriveControl Pro.`
+            text: `Segue o relatório financeiro de ${reportMonth} do DriveControl Pro.\n\n🏛️ Acesse o Portal Carnê-Leão (Gov.br): ${portalUrl}`
           });
           return;
         }
       } catch (err) {
-        // Fallback caso o navegador bloqueie o arquivo direto
+        // Fallback para texto caso o navegador bloqueie o envio do arquivo
       }
     }
 
@@ -462,7 +459,8 @@ export default function App() {
       `💰 *Saldo Líquido:* R$ ${reportData.netProfit.toFixed(2)}\n\n` +
       `🏛️ *Carnê-Leão (Imposto):*\n` +
       `• Base de Cálculo (60%): R$ ${reportData.taxableBase.toFixed(2)}\n` +
-      `• Imposto Estimado: R$ ${reportData.estimatedTax.toFixed(2)}`;
+      `• Imposto Estimado: R$ ${reportData.estimatedTax.toFixed(2)}\n\n` +
+      `🔗 *Portal Gov.br:* ${portalUrl}`;
 
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(reportText)}`;
     window.open(url, '_blank');
@@ -1194,13 +1192,13 @@ export default function App() {
 
                   <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2">
                     <p className="text-[11px] text-gray-400">
-                      Recolha mensalmente via DARF para evitar multas da Receita Federal.
+                      Recolha mensalmente via DARF. Acesse: <span className="text-white underline">www.gov.br/pt-br/servicos/apurar-carne-leao</span>
                     </p>
                     <a
                       href="https://www.gov.br/pt-br/servicos/apurar-carne-leao"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 bg-neutral-800 hover:bg-neutral-700 text-white font-black px-4 py-2.5 rounded-xl text-xs transition border border-gray-700 cursor-pointer print:text-blue-600 print:underline"
+                      className="inline-flex items-center gap-1.5 bg-neutral-800 hover:bg-neutral-700 text-white font-black px-4 py-2.5 rounded-xl text-xs transition border border-gray-700 cursor-pointer print:hidden"
                     >
                       Acessar Portal Carnê-Leão (Gov.br) <ExternalLink size={13} />
                     </a>
