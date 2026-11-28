@@ -370,9 +370,13 @@ export default function App() {
     };
   }, [transactions, maintenances, reportMonth]);
 
-  // Função para Gerar PDF (Impressão / Salvar Arquivo do Celular)
+  // Função para Gerar PDF (Otimizada para Celular e Computador)
   const handleGeneratePDF = () => {
-    window.print();
+    try {
+      window.print();
+    } catch (err) {
+      notify("Não foi possível abrir a impressão automática. Tente usar o menu do navegador.");
+    }
   };
 
   // Compartilhamento do App
