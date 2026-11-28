@@ -378,16 +378,16 @@ export default function App() {
     };
   }, [transactions, maintenances, reportMonth]);
 
-  // Configuração padrão otimizada para PDF perfeito (sem cortes)
+  // Configuração refinada para enquadramento perfeito (sem cortes na direita e sem página em branco)
   const getPdfOptions = (filename) => ({
-    margin:       [10, 10, 10, 10],
+    margin:       [5, 5, 5, 5],
     filename:     filename,
     image:        { type: 'jpeg', quality: 0.98 },
     html2canvas:  { 
-      scale: 1.5, 
+      scale: 1.2,          // Ajusta a proporção para caber perfeitamente na largura da folha A4
       useCORS: true, 
       letterRendering: true,
-      windowWidth: 800 // Força a largura de renderização igual à do computador
+      windowWidth: 700     // Força a largura de leitura para enquadrar todo o conteúdo sem cortar a direita
     },
     jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
   });
