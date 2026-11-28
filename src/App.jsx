@@ -378,7 +378,7 @@ export default function App() {
     };
   }, [transactions, maintenances, reportMonth]);
 
-  // Função Robusta e Universal para Gerar e Baixar PDF (Computador e Celular)
+  // Função Otimizada para Garantir PDF Perfeito no iPhone e no PC
   const handleGeneratePDF = () => {
     const element = document.getElementById('report-printable-card');
     if (!element) {
@@ -387,14 +387,14 @@ export default function App() {
     }
 
     const opt = {
-      margin:       [5, 5, 5, 5],
+      margin:       [10, 10, 10, 10],
       filename:     `Relatorio_Financeiro_${currentUser.nickname}_${reportMonth}.pdf`,
       image:        { type: 'jpeg', quality: 0.98 },
       html2canvas:  { 
         scale: 2, 
         useCORS: true, 
         letterRendering: true,
-        // Removemos o forçamento fixo de windowWidth para que o card se adapte perfeitamente tanto ao PC quanto ao iPhone
+        windowWidth: 794 // Força a largura padrão exata de uma folha A4 digital, unificando o layout igual ao PC
       },
       jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
     };
@@ -410,16 +410,20 @@ export default function App() {
     }
   };
 
-  // Função para Compartilhar o PDF Real no WhatsApp
+  // Função para Compartilhar o PDF Real no WhatsApp (Ajustada para Mobile)
   const handleShareReportWhatsApp = async () => {
     const element = document.getElementById('report-printable-card');
     if (!element) return;
 
     const opt = {
-      margin:       [5, 5, 5, 5],
+      margin:       [10, 10, 10, 10],
       filename:     `Relatorio_Financeiro_${reportMonth}.pdf`,
       image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { scale: 2, useCORS: true },
+      html2canvas:  { 
+        scale: 2, 
+        useCORS: true,
+        windowWidth: 794
+      },
       jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
     };
 
@@ -439,7 +443,7 @@ export default function App() {
           return;
         }
       } catch (err) {
-        // Fallback para texto caso o navegador bloqueie o envio do arquivo direto
+        // Fallback caso o navegador bloqueie o arquivo direto
       }
     }
 
@@ -463,7 +467,7 @@ export default function App() {
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(reportText)}`;
     window.open(url, '_blank');
   };
-
+  
   // Compartilhamento do App
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
   const shareText = `*🚗 DRIVECONTROL PRO — Controle Financeiro para Motoristas*\n\nControle seus ganhos da Uber, 99 e corridas particulares, gastos e cálculo de Carnê-Leão.\n\nAcesse e instale grátis:\n${appUrl}`;
