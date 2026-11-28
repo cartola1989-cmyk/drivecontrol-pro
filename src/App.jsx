@@ -378,7 +378,21 @@ export default function App() {
     };
   }, [transactions, maintenances, reportMonth]);
 
-  // Função Profissional para Gerar e Baixar PDF Real (Funciona no iPhone, Android e PC)
+  // Configuração padrão otimizada para PDF perfeito (sem cortes)
+  const getPdfOptions = (filename) => ({
+    margin:       [10, 10, 10, 10],
+    filename:     filename,
+    image:        { type: 'jpeg', quality: 0.98 },
+    html2canvas:  { 
+      scale: 1.5, 
+      useCORS: true, 
+      letterRendering: true,
+      windowWidth: 800 // Força a largura de renderização igual à do computador
+    },
+    jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+  });
+
+  // Função Profissional para Gerar e Baixar PDF Real (Ajustada para Mobile e PC)
   const handleGeneratePDF = () => {
     const element = document.getElementById('report-printable-card');
     if (!element) {
@@ -386,16 +400,8 @@ export default function App() {
       return;
     }
 
-    const opt = {
-      margin:       10,
-      filename:     `Relatorio_Financeiro_${currentUser.nickname}_${reportMonth}.pdf`,
-      image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { scale: 2, useCORS: true },
-      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
-    };
-
     if (window.html2pdf) {
-      window.html2pdf().from(element).set(opt).save().then(() => {
+      window.html2pdf().from(element).set(getPdfOptions(`Relatorio_Financeiro_${currentUser.nickname}_${reportMonth}.pdf`)).save().then(() => {
         notify("PDF baixado com sucesso!");
       }).catch(() => {
         window.print();
@@ -410,17 +416,10 @@ export default function App() {
     const element = document.getElementById('report-printable-card');
     if (!element) return;
 
-    const opt = {
-      margin:       10,
-      filename:     `Relatorio_${reportMonth}.pdf`,
-      image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { scale: 2, useCORS: true },
-      jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
-    };
-
     if (window.html2pdf) {
       try {
-        const pdfWorker = window.html2pdf().from(element).set(opt);
+        notify("Gerando PDF para envio...");
+        const pdfWorker = window.html2pdf().from(element).set(getPdfOptions(`Relatorio_Financeiro_${reportMonth}.pdf`));
         const pdfBlob = await pdfWorker.output('blob');
         const file = new File([pdfBlob], `Relatorio_Financeiro_${reportMonth}.pdf`, { type: 'application/pdf' });
 
@@ -428,16 +427,16 @@ export default function App() {
           await navigator.share({
             files: [file],
             title: `Relatório Financeiro ${reportMonth}`,
-            text: `Segue o relatório financeiro de ${reportMonth} gerado pelo DriveControl Pro.`
+            text: `Segue o relatório financeiro de ${reportMonth} do DriveControl Pro.`
           });
           return;
         }
       } catch (err) {
-        // Se o navegador não suportar compartilhamento de arquivo direto, prossegue para o WhatsApp com resumo
+        // Se o navegador móvel cancelar o compartilhamento de arquivo direto, faz fallback para o texto formatado
       }
     }
 
-    // Fallback amigável caso o dispositivo não suporte arquivo direto no Web Share API
+    // Fallback caso o navegador bloqueie o envio direto do arquivo
     const reportText = `*📊 RELATÓRIO FINANCEIRO — DRIVECONTROL PRO*\n\n` +
       `👤 *Motorista:* ${currentUser.name}\n` +
       `📅 *Mês:* ${reportMonth.split('-').reverse().join('/')}\n\n` +
