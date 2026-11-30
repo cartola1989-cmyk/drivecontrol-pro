@@ -221,11 +221,76 @@ export default function App() {
     setAuthError('');
   };
 
-  // Adicionar Entrada (Corrida)
+  // Totais Diários e Mensais (aba principal)
+  const selectedMonth = selectedDate.slice(0, 7);
+  const activeMonthMaintenances = useMemo(() => {
+    const [selY, selM] = selectedMonth.split('-').map(Number);
+    const selIndex = selY * 12 + (selM - 1);
+
+    return maintenances
+      .map((m) => {
+        const [startY, startM] = m.startMonth.split('-').map(Number);
+        const startIndex = startY * 12 + (startM - 1);
+        const diff = selIndex - startIndex;
+        if (diff >= 0 && diff < m.installments) {
+          return { ...m, currentInstallment: diff + 1 };
+        }
+        return null;
+      })
+      .filter(Boolean);
+  }, [maintenances, selectedMonth]);
+
+  const summary = useMemo(() => {
+    const dayItems = transactions.filter((t) => t.date === selectedDate);
+    const monthItems = transactions.filter((t) => t.date.startsWith(selectedMonth));
+
+    const dayIncome = dayItems.filter((t) => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+    const dayExpense = dayItems.filter((t) => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+
+    const monthIncome = monthItems.filter((t) => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
+    const monthOperationalExpense = monthItems.filter((t) => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
+    const monthMaintExpense = activeMonthMaintenances.reduce((acc, m) => acc + m.installmentValue, 0);
+    const monthTotalExpense = monthOperationalExpense + monthMaintExpense;
+
+    return {
+      dayIncome,
+      dayExpense,
+      dayNet: dayIncome - dayExpense,
+      monthIncome,
+      monthTotalExpense,
+      monthMaintExpense,
+      monthNet: monthIncome - monthTotalExpense,
+      dayItems
+    };
+  }, [transactions, selectedDate, selectedMonth, activeMonthMaintenances]);
+
+  // Preenche automaticamente o campo de ganho caso já exista lançamento na data selecionada para a plataforma ativa
+  useEffect(() => {
+    const existingEarn = transactions.find(
+      (t) => t.date === selectedDate && t.type === 'income' && t.platform === platform
+    );
+    if (existingEarn) {
+      setEarnAmount(existingEarn.amount.toString());
+    } else {
+      setEarnAmount('');
+    }
+  }, [selectedDate, platform, transactions]);
+
+  // Adicionar ou Atualizar Entrada (Corrida) para a data selecionada
   const handleAddEarning = async (e) => {
     e.preventDefault();
     const val = parseFloat(earnAmount.replace(',', '.'));
     if (!val || val <= 0) return;
+
+    // Verifica se já existe um registro para a mesma data e plataforma para atualizar ou criar novo
+    const existing = transactions.find(
+      (t) => t.date === selectedDate && t.type === 'income' && t.platform === platform
+    );
+
+    if (existing) {
+      // Atualiza o registro existente para evitar duplicar e refletir a edição na data
+      await deleteDoc(doc(db, 'transactions', existing.id));
+    }
 
     await addDoc(collection(db, 'transactions'), {
       owner: currentUser.nickname,
@@ -236,8 +301,8 @@ export default function App() {
       amount: val,
       createdAt: Date.now()
     });
-    setEarnAmount('');
-    notify(`Ganho de R$ ${val.toFixed(2)} (${platform}) salvo na nuvem!`);
+
+    notify(`Ganho de R$ ${val.toFixed(2)} (${platform}) atualizado para ${selectedDate.split('-').reverse().join('/')}!`);
   };
 
   // Adicionar Gasto Diário
@@ -284,59 +349,10 @@ export default function App() {
     notify(`Manutenção parcelada em ${count}x de R$ ${installmentValue.toFixed(2)}!`);
   };
 
-  // Cálculo de parcelas ativas para um mês específico
-  const getActiveMaintenancesForMonth = (targetMonth) => {
-    const [selY, selM] = targetMonth.split('-').map(Number);
-    const selIndex = selY * 12 + (selM - 1);
-
-    return maintenances
-      .map((m) => {
-        const [startY, startM] = m.startMonth.split('-').map(Number);
-        const startIndex = startY * 12 + (startM - 1);
-        const diff = selIndex - startIndex;
-        if (diff >= 0 && diff < m.installments) {
-          return {
-            ...m,
-            currentInstallment: diff + 1
-          };
-        }
-        return null;
-      })
-      .filter(Boolean);
-  };
-
-  const selectedMonth = selectedDate.slice(0, 7);
-  const activeMonthMaintenances = useMemo(() => getActiveMaintenancesForMonth(selectedMonth), [maintenances, selectedMonth]);
-
-  // Totais Diários e Mensais (aba principal)
-  const summary = useMemo(() => {
-    const dayItems = transactions.filter((t) => t.date === selectedDate);
-    const monthItems = transactions.filter((t) => t.date.startsWith(selectedMonth));
-
-    const dayIncome = dayItems.filter((t) => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
-    const dayExpense = dayItems.filter((t) => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
-
-    const monthIncome = monthItems.filter((t) => t.type === 'income').reduce((acc, t) => acc + t.amount, 0);
-    const monthOperationalExpense = monthItems.filter((t) => t.type === 'expense').reduce((acc, t) => acc + t.amount, 0);
-    const monthMaintExpense = activeMonthMaintenances.reduce((acc, m) => acc + m.installmentValue, 0);
-    const monthTotalExpense = monthOperationalExpense + monthMaintExpense;
-
-    return {
-      dayIncome,
-      dayExpense,
-      dayNet: dayIncome - dayExpense,
-      monthIncome,
-      monthTotalExpense,
-      monthMaintExpense,
-      monthNet: monthIncome - monthTotalExpense,
-      dayItems
-    };
-  }, [transactions, selectedDate, selectedMonth, activeMonthMaintenances]);
-
   // Dados consolidados para o Relatório Mensal selecionado
   const reportData = useMemo(() => {
     const monthItems = transactions.filter((t) => t.date.startsWith(reportMonth));
-    const maintList = getActiveMaintenancesForMonth(reportMonth);
+    const maintList = activeMonthMaintenances;
 
     const uberIncome = monthItems.filter((t) => t.type === 'income' && t.platform === 'Uber').reduce((acc, t) => acc + t.amount, 0);
     const app99Income = monthItems.filter((t) => t.type === 'income' && t.platform === '99').reduce((acc, t) => acc + t.amount, 0);
@@ -376,9 +392,9 @@ export default function App() {
       estimatedTax: Number(estimatedTax.toFixed(2)),
       itemsCount: monthItems.length + maintList.length
     };
-  }, [transactions, maintenances, reportMonth]);
+  }, [transactions, activeMonthMaintenances, reportMonth]);
 
- // Função para Gerar e Baixar PDF Real (Mantém o PC intacto e otimiza o iPhone)
+  // Função Universal de Geração de PDF (Com adaptação segura de escala mobile)
   const handleGeneratePDF = () => {
     const element = document.getElementById('report-printable-card');
     if (!element) {
@@ -386,14 +402,18 @@ export default function App() {
       return;
     }
 
+    // Detecta se é dispositivo móvel (iPhone/Android) para aplicar escala blindada sem alterar o computador
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    
     const opt = {
-      margin:       [10, 10, 10, 10],
+      margin:       [5, 5, 5, 5],
       filename:     `Relatorio_Financeiro_${currentUser.nickname}_${reportMonth}.pdf`,
       image:        { type: 'jpeg', quality: 0.98 },
       html2canvas:  { 
-        scale: 2, 
+        scale: isMobile ? 1.5 : 2, 
         useCORS: true, 
-        letterRendering: true
+        letterRendering: true,
+        windowWidth: isMobile ? 700 : undefined // Garante enquadramento total vertical no iPhone sem quebrar
       },
       jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
     };
@@ -409,16 +429,22 @@ export default function App() {
     }
   };
 
-  // Função para Compartilhar o PDF no WhatsApp com o Link Clicável na Mensagem
+  // Função para Compartilhar o PDF no WhatsApp
   const handleShareReportWhatsApp = async () => {
     const element = document.getElementById('report-printable-card');
     if (!element) return;
 
+    const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+
     const opt = {
-      margin:       [10, 10, 10, 10],
+      margin:       [5, 5, 5, 5],
       filename:     `Relatorio_Financeiro_${reportMonth}.pdf`,
       image:        { type: 'jpeg', quality: 0.98 },
-      html2canvas:  { scale: 2, useCORS: true },
+      html2canvas:  { 
+        scale: isMobile ? 1.5 : 2, 
+        useCORS: true,
+        windowWidth: isMobile ? 700 : undefined
+      },
       jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
     };
 
@@ -435,12 +461,12 @@ export default function App() {
           await navigator.share({
             files: [file],
             title: `Relatório Financeiro ${reportMonth}`,
-            text: `Segue o relatório financeiro de ${reportMonth} do DriveControl Pro.\n\n🏛️ Acesse o Portal Carnê-Leão (Gov.br): ${portalUrl}`
+            text: `Segue o relatório financeiro de ${reportMonth} do DriveControl Pro.\n\n🏛️ Portal Carnê-Leão (Gov.br): ${portalUrl}`
           });
           return;
         }
       } catch (err) {
-        // Fallback para texto caso o navegador bloqueie o envio do arquivo
+        // Fallback para texto
       }
     }
 
@@ -465,7 +491,7 @@ export default function App() {
     const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(reportText)}`;
     window.open(url, '_blank');
   };
-  
+
   // Compartilhamento do App
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
   const shareText = `*🚗 DRIVECONTROL PRO — Controle Financeiro para Motoristas*\n\nControle seus ganhos da Uber, 99 e corridas particulares, gastos e cálculo de Carnê-Leão.\n\nAcesse e instale grátis:\n${appUrl}`;
@@ -840,8 +866,9 @@ export default function App() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Registrar Corridas */}
             <div className="bg-neutral-900 border border-gray-800 rounded-2xl p-5">
-              <h3 className="text-sm font-bold text-[#22c55e] mb-4 flex items-center gap-2">
-                <TrendingUp size={18} /> Registrar Ganhos do Dia
+              <h3 className="text-sm font-bold text-[#22c55e] mb-4 flex items-center justify-between">
+                <span className="flex items-center gap-2"><TrendingUp size={18} /> Registrar Ganhos do Dia</span>
+                <span className="text-[11px] text-gray-400">Data: {selectedDate.split('-').reverse().join('/')}</span>
               </h3>
               <form onSubmit={handleAddEarning} className="space-y-4">
                 <div>
@@ -865,7 +892,9 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="text-xs text-gray-400 block mb-1">Valor Feito (R$)</label>
+                  <label className="text-xs text-gray-400 block mb-1">
+                    Valor Feito (R$) {earnAmount ? <span className="text-[#22c55e] font-bold">• Valor já lançado carregado para edição</span> : null}
+                  </label>
                   <input
                     type="number"
                     step="0.01"
@@ -881,7 +910,7 @@ export default function App() {
                   type="submit"
                   className="w-full bg-[#00FF66] hover:bg-[#00d957] text-black font-black py-3 rounded-xl text-sm transition"
                 >
-                  Salvar Ganho ({platform})
+                  {earnAmount ? 'Atualizar Ganho' : 'Salvar Ganho'} ({platform})
                 </button>
               </form>
             </div>
@@ -926,7 +955,7 @@ export default function App() {
                     value={expenseAmount}
                     onChange={(e) => setExpenseAmount(e.target.value)}
                     placeholder="Ex: 38.00"
-                    className="w-full bg-black border border-gray-700 rounded-xl p-3 text-white focus:border-red-400 outline-none"
+                    className="w-full bg-black border border-gray-700 rounded-xl p-3 text-sm text-white focus:border-red-400 outline-none"
                   />
                 </div>
 
