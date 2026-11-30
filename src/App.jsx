@@ -264,7 +264,7 @@ export default function App() {
     };
   }, [transactions, selectedDate, selectedMonth, activeMonthMaintenances]);
 
-  // Preenche automaticamente o campo de ganho caso já exista lançamento na data selecionada para a plataforma ativa
+  // Carrega valor existente ao trocar a data ou a plataforma para edição
   useEffect(() => {
     const existingEarn = transactions.find(
       (t) => t.date === selectedDate && t.type === 'income' && t.platform === platform
@@ -282,13 +282,11 @@ export default function App() {
     const val = parseFloat(earnAmount.replace(',', '.'));
     if (!val || val <= 0) return;
 
-    // Verifica se já existe um registro para a mesma data e plataforma para atualizar ou criar novo
     const existing = transactions.find(
       (t) => t.date === selectedDate && t.type === 'income' && t.platform === platform
     );
 
     if (existing) {
-      // Atualiza o registro existente para evitar duplicar e refletir a edição na data
       await deleteDoc(doc(db, 'transactions', existing.id));
     }
 
@@ -394,7 +392,7 @@ export default function App() {
     };
   }, [transactions, activeMonthMaintenances, reportMonth]);
 
-  // Função Universal de Geração de PDF (Com adaptação segura de escala mobile)
+  // Função Universal de Geração de PDF (Preserva PC e Otimiza iPhone)
   const handleGeneratePDF = () => {
     const element = document.getElementById('report-printable-card');
     if (!element) {
@@ -402,7 +400,6 @@ export default function App() {
       return;
     }
 
-    // Detecta se é dispositivo móvel (iPhone/Android) para aplicar escala blindada sem alterar o computador
     const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
     
     const opt = {
@@ -413,7 +410,7 @@ export default function App() {
         scale: isMobile ? 1.5 : 2, 
         useCORS: true, 
         letterRendering: true,
-        windowWidth: isMobile ? 700 : undefined // Garante enquadramento total vertical no iPhone sem quebrar
+        windowWidth: isMobile ? 700 : undefined 
       },
       jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
     };
@@ -466,7 +463,7 @@ export default function App() {
           return;
         }
       } catch (err) {
-        // Fallback para texto
+        // Fallback
       }
     }
 
@@ -955,7 +952,7 @@ export default function App() {
                     value={expenseAmount}
                     onChange={(e) => setExpenseAmount(e.target.value)}
                     placeholder="Ex: 38.00"
-                    className="w-full bg-black border border-gray-700 rounded-xl p-3 text-sm text-white focus:border-red-400 outline-none"
+                    className="w-full bg-black border border-gray-700 rounded-xl p-3 text-white focus:border-red-400 outline-none"
                   />
                 </div>
 
@@ -1123,7 +1120,7 @@ export default function App() {
                 </div>
               </div>
 
-              {/* CARD DE VISUALIZAÇÃO EXECUTIVO (COM ID PARA GERAÇÃO DO PDF) */}
+              {/* CARD DE VISUALIZAÇÃO COM O TEMA ESCURO ORIGINAL E CORES CLÁSSICAS */}
               <div id="report-printable-card" className="bg-black border border-gray-800 rounded-2xl p-6 space-y-6 shadow-inner text-white max-w-2xl mx-auto w-full">
                 {/* Cabeçalho do Relatório */}
                 <div className="border-b border-gray-800 pb-5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
